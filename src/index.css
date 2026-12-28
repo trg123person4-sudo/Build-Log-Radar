@@ -1,47 +1,80 @@
 @import "tailwindcss";
 
+@theme {
+  --color-bg: #F4F1EA;
+  --color-surface: #FFFFFF;
+  --color-ink: #1C1917;
+  --color-muted: #57534E;
+  --color-line: rgba(28, 25, 23, 0.15);
+  --color-momentum: #0D9488;
+  --color-momentum-text: #0F766E;
+  --color-friction: #EA580C;
+  --color-friction-text: #C2410C;
+
+  --font-sans: "Instrument Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "Instrument Sans", system-ui, -apple-system, sans-serif;
+
+  --radius-control: 2px;
+}
+
 @layer base {
   :root {
-    color-scheme: dark;
-    font-family: "Instrument Sans", system-ui, -apple-system, sans-serif;
-  }
-
-  code,
-  pre,
-  .font-mono {
-    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    color-scheme: light;
+    font-family: var(--font-sans);
+    background-color: var(--color-bg);
+    color: var(--color-ink);
   }
 
   body {
-    background-color: #0d1117;
-    color: #e6edf3;
+    background-color: var(--color-bg);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
     overflow-x: hidden;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
-/* Subtle dot-grid backdrop for radar precision feel */
-.radar-bg {
-  background-image: radial-gradient(rgba(139, 148, 158, 0.14) 1px, transparent 1px);
-  background-size: 20px 20px;
-}
-
-/* Diagonal hatch for quiet gap segments on project timelines */
-.gap-hatch {
+/* Explained gap: orange diagonal hatching over white surface */
+.gap-hatch-explained {
+  background-color: var(--color-surface);
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(245, 158, 11, 0.12),
-    rgba(245, 158, 11, 0.12) 4px,
-    rgba(22, 27, 34, 0.6) 4px,
-    rgba(22, 27, 34, 0.6) 9px
+    rgba(234, 88, 12, 0.24),
+    rgba(234, 88, 12, 0.24) 4px,
+    transparent 4px,
+    transparent 9px
   );
 }
 
-.gap-hatch-resolved {
+/* Done gap: ink diagonal hatching over paper tint */
+.gap-hatch-done {
+  background-color: var(--color-bg);
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(139, 148, 158, 0.1),
-    rgba(139, 148, 158, 0.1) 4px,
-    rgba(22, 27, 34, 0.5) 4px,
-    rgba(22, 27, 34, 0.5) 9px
+    rgba(28, 25, 23, 0.16),
+    rgba(28, 25, 23, 0.16) 4px,
+    transparent 4px,
+    transparent 9px
   );
 }

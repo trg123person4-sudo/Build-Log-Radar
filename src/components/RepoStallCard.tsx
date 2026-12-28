@@ -1,11 +1,18 @@
 import { useState } from 'react';
-import { ExternalLink, GitCommitHorizontal } from 'lucide-react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from './ui/collapsible';
+import { STALL_REASONS } from '../lib/radar';
+import { UI_CONTROL, UI_TEXT } from '../styles/tokens';
 import type { ProjectTimelineAnalysis, StallReason } from '../types/radar';
-import { formatRelativeDays, STALL_REASONS } from '../lib/radar';
-import { TONE_CLASSES } from '../lib/reasonStyles';
 
 interface RepoStallCardProps {
   analysis: ProjectTimelineAnalysis;
+  isOpen: boolean;
+  onToggle: (nextOpen: boolean) => void;
   onAnswer: (
     analysis: ProjectTimelineAnalysis,
     reason: StallReason,
@@ -13,91 +20,118 @@ interface RepoStallCardProps {
   ) => void;
 }
 
-export function RepoStallCard({ analysis, onAnswer }: RepoStallCardProps) {
+export function RepoStallCard({
+  analysis,
+  isOpen,
+  onToggle,
+  onAnswer,
+}: RepoStallCardProps) {
+  const [showNote, setShowNote] = useState(false);
   const [note, setNote] = useState('');
   const { repo, daysSinceLastCommit, totalCommitsInWindow } = analysis;
 
   return (
-    <article className="rounded-2xl border border-[#26303d] bg-[#161b22] p-4 transition hover:border-[#344152]">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="truncate text-base font-semibold text-[#e6edf3]">
-              {repo.name}
-            </h3>
-            {repo.language && (
-              <span className="rounded-md border border-[#26303d] bg-[#0d1117] px-2 py-0.5 font-mono text-[11px] text-[#8b949e]">
-                {repo.language}
-              </span>
-            )}
-          </div>
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#8b949e]">
-            <span className="font-mono font-medium text-amber-300">
+    <Collapsible open={isOpen} onOpenChange={onToggle} className="px-4">
+      <CollapsibleTrigger asChild>
+        <button
+          type="button"
+          aria-label={`${repo.name}, needs answer, ${daysSinceLastCommit ?? 0} days quiet`}
+          className={`flex min-h-[56px] w-full items-center justify-between gap-3 py-3 text-left transition-colors hover:bg-bg/40 motion-reduce:transition-none ${UI_CONTROL.focus}`}
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="shrink-0 rounded-[2px] bg-friction px-1.5 py-0.5 text-[13px] font-medium leading-none text-ink">
               Quiet {daysSinceLastCommit ?? 0}d
             </span>
-            <span>·</span>
-            <span>{totalCommitsInWindow} commits in 60d</span>
-            {repo.lastCommitAtMs && (
-              <>
-                <span>·</span>
-                <span>Last {formatRelativeDays(daysSinceLastCommit)}</span>
-              </>
+            <span
+              className={`${UI_TEXT.body} min-w-0 truncate font-semibold text-ink`}
+              title={repo.name}
+            >
+              {repo.name}
+            </span>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <span className={UI_TEXT.detail}>
+              {totalCommitsInWindow} commits
+            </span>
+            {isOpen ? (
+              <ChevronUp className="h-4 w-4 text-ink" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-4 w-4 text-muted" aria-hidden="true" />
             )}
+          </div>
+        </button>
+      </CollapsibleTrigger>
+
+      <CollapsibleContent className="pb-6 pt-1">
+        {repo.name.length > 28 && (
+          <p className={`${UI_TEXT.detail} mb-2 break-all text-muted`}>
+            {repo.name}
           </p>
-        </div>
+        )}
 
-        <a
-          href={repo.htmlUrl}
-          target="_blank"
-          rel="noreferrer"
-          aria-label={`Open ${repo.name} on GitHub`}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#26303d] bg-[#0d1117] text-[#8b949e] transition hover:border-[#445164] hover:text-[#e6edf3]"
-        >
-          <ExternalLink className="h-4 w-4" />
-        </a>
-      </div>
+        {repo.lastCommitMessage && (
+          <p className={`${UI_TEXT.detail} mb-4 truncate`}>
+            Last commit: {repo.lastCommitMessage}
+          </p>
+        )}
 
-      {repo.lastCommitMessage && (
-        <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-[#212833] bg-[#0d1117]/75 px-2.5 py-1.5 text-xs text-[#9da7b3]">
-          <GitCommitHorizontal className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-          <span className="truncate font-mono text-[11px]">
-            {repo.lastCommitMessage}
-          </span>
-        </div>
-      )}
-
-      <div className="mt-3.5">
-        <p className="text-xs font-medium text-[#c9d1d9]">
-          What happened? <span className="text-[#8b949e]">(one tap)</span>
+        <p className={`${UI_TEXT.detail} font-medium text-ink`}>
+          What happened?
         </p>
 
-        <input
-          type="text"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          maxLength={280}
-          placeholder="Optional note before tapping (e.g. stuck on auth)..."
-          aria-label={`Optional note for ${repo.name}`}
-          className="mt-2 w-full rounded-lg border border-[#26303d] bg-[#0d1117] px-3 py-2 text-xs text-[#e6edf3] placeholder:text-[#6e7681] focus:border-amber-400/70 focus:outline-none"
-        />
-
-        <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {STALL_REASONS.map((reason) => {
-            const styles = TONE_CLASSES[reason.tone];
-            return (
-              <button
-                key={reason.id}
-                type="button"
-                onClick={() => onAnswer(analysis, reason.id, note.trim())}
-                className="flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-[#26303d] bg-[#0d1117] px-3 py-2 text-xs font-medium text-[#e6edf3] transition hover:border-[#48566a] hover:bg-[#1c2128] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-              >
-                <span className={`h-2 w-2 shrink-0 rounded-full ${styles.dot}`} />
-                <span className="truncate">{reason.label}</span>
-              </button>
-            );
-          })}
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {STALL_REASONS.map((reason) => (
+            <button
+              key={reason.id}
+              type="button"
+              onClick={() => onAnswer(analysis, reason.id, note.trim())}
+              className={`${UI_CONTROL.chipBtn} ${UI_CONTROL.focus}`}
+            >
+              {reason.label}
+            </button>
+          ))}
         </div>
-      </div>
-    </article>
+
+        {showNote ? (
+          <div className="mt-3">
+            <label htmlFor={`note-${repo.repoId}`} className="sr-only">
+              Optional note for {repo.name}
+            </label>
+            <textarea
+              id={`note-${repo.repoId}`}
+              rows={3}
+              autoFocus
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={280}
+              placeholder="Optional note before tapping a reason..."
+              className={`${UI_CONTROL.input} min-h-[84px] resize-none py-2.5 text-[15px] leading-[1.45]`}
+            />
+            <div className="mt-1 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setNote('');
+                  setShowNote(false);
+                }}
+                className={`inline-flex min-h-[44px] items-center ${UI_TEXT.detail} underline underline-offset-4 transition-colors hover:text-ink motion-reduce:transition-none ${UI_CONTROL.focus}`}
+              >
+                Hide note
+              </button>
+              <p className={UI_TEXT.detail}>{note.length}/280</p>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowNote(true)}
+            className={`mt-2 inline-flex min-h-[44px] items-center ${UI_TEXT.detail} underline underline-offset-4 transition-colors hover:text-ink motion-reduce:transition-none ${UI_CONTROL.focus}`}
+          >
+            Add note
+          </button>
+        )}
+      </CollapsibleContent>
+    </Collapsible>
   );
 }

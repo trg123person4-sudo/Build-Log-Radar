@@ -1,8 +1,21 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Flame, Trophy, X } from 'lucide-react';
-import type { LogKind, RepoActivity, StallReason } from '../types/radar';
+import { useState, type FormEvent } from 'react';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from './ui/sheet';
 import { STALL_REASONS } from '../lib/radar';
-import { TONE_CLASSES } from '../lib/reasonStyles';
+import { UI_CONTROL, UI_TEXT } from '../styles/tokens';
+import type { LogKind, RepoActivity, StallReason } from '../types/radar';
 
 interface QuickLogModalProps {
   open: boolean;
@@ -27,19 +40,6 @@ export function QuickLogModal({
   const [selectedRepoId, setSelectedRepoId] = useState<string>('general');
   const [reason, setReason] = useState<StallReason | null>('unclear_next_step');
   const [note, setNote] = useState('');
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
-
-  if (!open) return null;
 
   const blockerReasons = STALL_REASONS.filter((r) => r.id !== 'done');
   const canSubmit =
@@ -69,160 +69,142 @@ export function QuickLogModal({
   };
 
   return (
-    <div
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-xs sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="quick-log-title"
-    >
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-md rounded-t-2xl border border-[#303b4a] bg-[#161b22] p-5 shadow-2xl sm:rounded-2xl"
-      >
-        <div className="flex items-center justify-between">
-          <h2 id="quick-log-title" className="text-base font-semibold text-[#e6edf3]">
-            Quick Log <span className="font-mono text-xs text-[#8b949e]">&lt;10s</span>
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close quick log"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8b949e] hover:bg-[#1c2128] hover:text-[#e6edf3]"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+    <Sheet open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
+      <SheetContent>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <SheetHeader>
+            <div>
+              <SheetTitle>Quick log</SheetTitle>
+              <SheetDescription>
+                Capture a blocker or win in seconds.
+              </SheetDescription>
+            </div>
+          </SheetHeader>
 
-        {/* Kind Switch */}
-        <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl border border-[#26303d] bg-[#0d1117] p-1">
-          <button
-            type="button"
-            onClick={() => setKind('blocker')}
-            className={`flex min-h-[40px] items-center justify-center gap-2 rounded-lg text-xs font-semibold transition ${
-              kind === 'blocker'
-                ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
-                : 'text-[#8b949e] hover:text-[#e6edf3]'
-            }`}
+          {/* Blocker or Win switch */}
+          <div
+            role="group"
+            aria-label="Entry type"
+            className="grid grid-cols-2 gap-2"
           >
-            <Flame className="h-3.5 w-3.5" />
-            Blocker
-          </button>
-          <button
-            type="button"
-            onClick={() => setKind('win')}
-            className={`flex min-h-[40px] items-center justify-center gap-2 rounded-lg text-xs font-semibold transition ${
-              kind === 'win'
-                ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-500/40'
-                : 'text-[#8b949e] hover:text-[#e6edf3]'
-            }`}
-          >
-            <Trophy className="h-3.5 w-3.5" />
-            Win
-          </button>
-        </div>
-
-        {/* Repo Chips */}
-        <div className="mt-4">
-          <label className="block text-[11px] font-medium text-[#8b949e]">
-            Project (optional)
-          </label>
-          <div className="mt-1.5 flex max-h-24 flex-wrap gap-1.5 overflow-y-auto pr-1">
             <button
               type="button"
-              onClick={() => setSelectedRepoId('general')}
-              className={`shrink-0 rounded-full border px-3 py-1.5 font-mono text-[11px] transition ${
-                selectedRepoId === 'general'
-                  ? 'border-amber-400 bg-amber-400/15 text-amber-200'
-                  : 'border-[#26303d] bg-[#0d1117] text-[#8b949e] hover:text-[#e6edf3]'
+              aria-pressed={kind === 'blocker'}
+              onClick={() => setKind('blocker')}
+              className={`min-h-[44px] rounded-[2px] border border-ink text-[15px] font-semibold transition-colors motion-reduce:transition-none ${
+                UI_CONTROL.focus
+              } ${
+                kind === 'blocker'
+                  ? 'bg-friction text-ink'
+                  : 'bg-surface text-ink hover:bg-bg'
               }`}
             >
-              General
+              Blocker
             </button>
-            {repos.map((repo) => (
-              <button
-                key={repo.repoId}
-                type="button"
-                onClick={() => setSelectedRepoId(repo.repoId)}
-                className={`shrink-0 rounded-full border px-3 py-1.5 font-mono text-[11px] transition ${
-                  selectedRepoId === repo.repoId
-                    ? 'border-amber-400 bg-amber-400/15 text-amber-200'
-                    : 'border-[#26303d] bg-[#0d1117] text-[#8b949e] hover:text-[#e6edf3]'
-                }`}
-              >
-                {repo.name}
-              </button>
-            ))}
+            <button
+              type="button"
+              aria-pressed={kind === 'win'}
+              onClick={() => setKind('win')}
+              className={`min-h-[44px] rounded-[2px] border border-ink text-[15px] font-semibold transition-colors motion-reduce:transition-none ${
+                UI_CONTROL.focus
+              } ${
+                kind === 'win'
+                  ? 'bg-momentum text-ink'
+                  : 'bg-surface text-ink hover:bg-bg'
+              }`}
+            >
+              Win
+            </button>
           </div>
-        </div>
 
-        {/* Reason Chips for Blockers */}
-        {kind === 'blocker' && (
-          <div className="mt-3.5">
-            <label className="block text-[11px] font-medium text-[#8b949e]">
-              Reason
+          {/* Project dropdown (shadcn Select) */}
+          <div className="space-y-1.5">
+            <label htmlFor="quick-log-project" className={UI_TEXT.detail}>
+              Project
             </label>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {blockerReasons.map((item) => {
-                const active = reason === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setReason(active ? null : item.id)}
-                    className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
-                      active
-                        ? TONE_CLASSES[item.tone].chipActive
-                        : 'border-[#26303d] bg-[#0d1117] text-[#c9d1d9] hover:border-[#48566a]'
-                    }`}
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        TONE_CLASSES[item.tone].dot
-                      }`}
-                    />
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
+            <Select value={selectedRepoId} onValueChange={setSelectedRepoId}>
+              <SelectTrigger id="quick-log-project">
+                <SelectValue placeholder="General" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="general">General</SelectItem>
+                {repos.map((repo) => (
+                  <SelectItem key={repo.repoId} value={repo.repoId}>
+                    {repo.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
-        )}
 
-        {/* Note */}
-        <div className="mt-3.5">
-          <label
-            htmlFor="quick-log-note"
-            className="block text-[11px] font-medium text-[#8b949e]"
+          {/* Reason buttons (ink outline only) */}
+          {kind === 'blocker' && (
+            <div className="space-y-2">
+              <span className={`block ${UI_TEXT.detail}`}>Reason</span>
+              <div className="flex flex-wrap gap-2">
+                {blockerReasons.map((item) => {
+                  const active = reason === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setReason(active ? null : item.id)}
+                      className={`min-h-[44px] rounded-[2px] border border-ink px-3.5 text-[13px] font-medium transition-colors motion-reduce:transition-none ${
+                        UI_CONTROL.focus
+                      } ${
+                        active
+                          ? 'bg-ink text-surface'
+                          : 'bg-surface text-ink hover:bg-bg'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Note field */}
+          <div className="space-y-1.5">
+            <label htmlFor="quick-log-note" className={UI_TEXT.detail}>
+              {kind === 'win' ? 'What shipped or worked?' : 'Note (optional)'}
+            </label>
+            <textarea
+              id="quick-log-note"
+              rows={3}
+              autoFocus
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && canSubmit) {
+                  e.preventDefault();
+                  e.currentTarget.form?.requestSubmit();
+                }
+              }}
+              maxLength={280}
+              placeholder={
+                kind === 'win'
+                  ? 'Shipped OAuth popup fix'
+                  : 'Stuck on local proxy header'
+              }
+              className={`${UI_CONTROL.input} min-h-[84px] resize-none py-2.5 text-[15px] leading-[1.45]`}
+            />
+            <p className={`text-right ${UI_TEXT.detail}`}>
+              {note.length}/280
+            </p>
+          </div>
+
+          <button
+            type="submit"
+            disabled={!canSubmit}
+            className={`w-full ${UI_CONTROL.primaryBtn} ${UI_CONTROL.focus}`}
           >
-            {kind === 'win' ? 'What shipped or worked?' : 'Short note (optional)'}
-          </label>
-          <input
-            id="quick-log-note"
-            type="text"
-            autoFocus
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            maxLength={280}
-            placeholder={
-              kind === 'win'
-                ? 'e.g. Shipped OAuth popup fix in 20 mins'
-                : 'e.g. Stuck on CORS header in local proxy'
-            }
-            className="mt-1.5 w-full rounded-xl border border-[#26303d] bg-[#0d1117] px-3 py-2.5 text-sm text-[#e6edf3] placeholder:text-[#6e7681] focus:border-amber-400/70 focus:outline-none"
-          />
-        </div>
-
-        <button
-          type="submit"
-          disabled={!canSubmit}
-          className="mt-4 min-h-[44px] w-full rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-semibold text-[#0d1117] transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-45"
-        >
-          Save {kind === 'win' ? 'Win' : 'Blocker'}
-        </button>
-      </form>
-    </div>
+            Save
+          </button>
+        </form>
+      </SheetContent>
+    </Sheet>
   );
 }

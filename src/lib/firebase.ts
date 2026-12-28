@@ -98,7 +98,7 @@ export function formatFirebaseAuthError(error: unknown): string {
 export async function signInWithGitHub(): Promise<GitHubSignInSession> {
   if (!auth) {
     throw new Error(
-      'Firebase is not configured yet. Add VITE_FIREBASE_* variables in .env.local or use Try demo.'
+      'GitHub sign-in is not configured here yet. Use "Try demo" to explore the app.'
     );
   }
   const provider = createGithubProvider();

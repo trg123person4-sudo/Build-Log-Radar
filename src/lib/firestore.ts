@@ -146,15 +146,15 @@ export function formatFirestoreError(error: unknown): string {
 
   switch (code) {
     case 'permission-denied':
-      return 'Firestore permission denied. Deploy firestore.rules to your Firebase project and verify you are signed in.';
+      return 'Save blocked by access rules (firestore.rules). Make sure you are signed in.';
     case 'unavailable':
-      return 'Firestore is temporarily unavailable or offline. Your changes may not have synced yet.';
+      return 'Cloud sync is temporarily unavailable or offline. Your changes may not have saved yet.';
     case 'failed-precondition':
-      return 'Firestore database is not initialized in this Firebase project yet.';
+      return 'Cloud storage is not enabled in this project yet.';
     default:
       return error instanceof Error
         ? error.message
-        : 'Firestore operation failed.';
+        : 'Could not save your changes.';
   }
 }
 

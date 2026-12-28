@@ -1,10 +1,10 @@
-import { AlertCircle, Loader2, RefreshCw, Sparkles } from 'lucide-react';
-import type { DashboardStats, WeeklySummaryRecord } from '../types/radar';
 import {
   formatLocalDayKey,
   formatShortDate,
   MIN_LOGS_FOR_PATTERNS,
 } from '../lib/radar';
+import { UI_CARD, UI_CONTROL, UI_TEXT } from '../styles/tokens';
+import type { DashboardStats, WeeklySummaryRecord } from '../types/radar';
 
 interface WeeklySummaryCardProps {
   stats: DashboardStats;
@@ -16,7 +16,9 @@ interface WeeklySummaryCardProps {
   onGenerate: () => void;
 }
 
-function buildDemoThreeSentences(stats: DashboardStats): [string, string, string] {
+function buildDemoThreeSentences(
+  stats: DashboardStats
+): [string, string, string] {
   const activeCount = stats.activeRepos.length;
   const stalledCount = stats.stalledRepos.length;
   const topStalledNames = stats.stalledRepos
@@ -73,39 +75,30 @@ export function WeeklySummaryCard({
     : summary?.sentences ?? null;
 
   return (
-    <section className="rounded-2xl border border-[#26303d] bg-[#161b22] p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-amber-400" />
-          <h2 className="text-sm font-semibold text-[#e6edf3]">
-            Weekly AI Summary
+    <section aria-labelledby="weekly-summary-heading" className={UI_CARD}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
+        <div className="flex items-baseline gap-2">
+          <h2
+            id="weekly-summary-heading"
+            className={`${UI_TEXT.body} font-semibold text-ink`}
+          >
+            Weekly summary
           </h2>
-          <span className="font-mono text-[10px] text-[#8b949e]">
-            {weekKey}
-          </span>
+          <span className={UI_TEXT.detail}>{weekKey}</span>
         </div>
 
         {isDemo ? (
-          <span className="rounded-full border border-[#303b4a] bg-[#0d1117] px-2.5 py-0.5 font-mono text-[10px] text-[#8b949e]">
-            Demo preview
-          </span>
+          <span className={UI_TEXT.detail}>Demo preview</span>
         ) : (
           <button
             type="button"
             onClick={onGenerate}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#303b4a] bg-[#0d1117] px-3 py-1.5 text-[11px] font-medium text-[#e6edf3] transition hover:border-amber-400/60 hover:text-amber-200 disabled:opacity-50"
+            className={`${
+              sentences ? UI_CONTROL.chipBtn : UI_CONTROL.primaryBtn
+            } ${UI_CONTROL.focus}`}
           >
-            {loading ? (
-              <Loader2 className="h-3 w-3 animate-spin text-amber-400" />
-            ) : (
-              <RefreshCw className="h-3 w-3" />
-            )}
-            {loading
-              ? 'Generating...'
-              : sentences
-                ? 'Refresh'
-                : 'Generate summary'}
+            {loading ? 'Writing...' : sentences ? 'Refresh' : 'Write summary'}
           </button>
         )}
       </div>
@@ -113,56 +106,52 @@ export function WeeklySummaryCard({
       {error && (
         <div
           role="alert"
-          className="mt-3 flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+          className="border-b border-line px-4 py-3"
         >
-          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
-          <span>{error}</span>
+          <p className={`${UI_TEXT.detail} text-friction-text`}>{error}</p>
         </div>
       )}
 
-      {sentences ? (
-        <div className="mt-3 space-y-2 text-xs leading-relaxed text-[#c9d1d9]">
-          <p>
-            <span className="font-mono text-[11px] text-[#8b949e]">
-              What happened:{' '}
+      {loading && !sentences ? (
+        <div className="space-y-2 px-4 py-4">
+          <div className="h-4 w-full rounded-[2px] bg-bg" />
+          <div className="h-4 w-5/6 rounded-[2px] bg-bg" />
+          <div className="h-4 w-2/3 rounded-[2px] bg-bg" />
+        </div>
+      ) : sentences ? (
+        <div className="divide-y divide-line">
+          <div className="flex items-baseline gap-3 px-4 py-3">
+            <span className={`w-24 shrink-0 ${UI_TEXT.detail}`}>
+              What happened
             </span>
-            {sentences[0]}
-          </p>
-          <p>
-            <span className="font-mono text-[11px] text-[#8b949e]">
-              Main blocker:{' '}
+            <p className={`min-w-0 flex-1 ${UI_TEXT.body}`}>{sentences[0]}</p>
+          </div>
+          <div className="flex items-baseline gap-3 px-4 py-3">
+            <span className={`w-24 shrink-0 ${UI_TEXT.detail}`}>
+              Main blocker
             </span>
-            {sentences[1]}
-          </p>
-          <p>
-            <span className="font-mono text-[11px] text-emerald-400">
-              Next action:{' '}
+            <p className={`min-w-0 flex-1 ${UI_TEXT.body}`}>{sentences[1]}</p>
+          </div>
+          <div className="flex items-baseline gap-3 px-4 py-3">
+            <span className={`w-24 shrink-0 ${UI_TEXT.detail} text-momentum-text`}>
+              Next action
             </span>
-            {sentences[2]}
-          </p>
+            <p className={`min-w-0 flex-1 ${UI_TEXT.body}`}>{sentences[2]}</p>
+          </div>
           {!isDemo && summary && (
-            <p className="pt-1 font-mono text-[10px] text-[#6e7681]">
-              Generated{' '}
-              {formatShortDate(formatLocalDayKey(summary.generatedAtMs))} ·{' '}
-              {summary.model}
+            <p className={`px-4 py-2 ${UI_TEXT.detail}`}>
+              Written {formatShortDate(formatLocalDayKey(summary.generatedAtMs))}
             </p>
           )}
         </div>
       ) : (
-        <div className="mt-3 rounded-xl border border-dashed border-[#2b3645] bg-[#0d1117]/70 px-3.5 py-3 text-xs text-[#8b949e]">
-          {loading ? (
-            <span className="flex items-center gap-2 text-[#c9d1d9]">
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-400" />
-              Writing your 3-sentence check-in with Gemini...
-            </span>
-          ) : (
-            <span>
-              No AI summary saved for {weekKey} yet. Click{' '}
-              <strong className="text-[#e6edf3]">Generate summary</strong> for an
-              honest 3-sentence breakdown: what happened, main blocker, and one
-              next action.
-            </span>
-          )}
+        <div className="px-4 py-4">
+          <p className={UI_TEXT.detail}>
+            No summary written for {weekKey} yet. Click{' '}
+            <strong className="font-medium text-ink">Write summary</strong> for
+            three short sentences: what happened, your main blocker, and one next
+            action.
+          </p>
         </div>
       )}
     </section>

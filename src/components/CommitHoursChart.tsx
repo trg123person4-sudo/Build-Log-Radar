@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Clock } from 'lucide-react';
-import type { HourBucket } from '../types/radar';
 import { MIN_COMMITS_FOR_HOUR_PATTERN } from '../lib/radar';
+import { UI_CARD, UI_CONTROL, UI_TEXT } from '../styles/tokens';
+import type { HourBucket } from '../types/radar';
 
 interface CommitHoursChartProps {
   buckets: HourBucket[];
@@ -38,110 +38,86 @@ export function CommitHoursChart({
       ? buckets.find((b) => b.hour === selectedHour) ?? null
       : null;
 
-  const topSingleHours = hasEnoughCommits
-    ? [...buckets]
-        .filter((b) => b.count > 0)
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 3)
-    : [];
-
   return (
-    <section className="rounded-2xl border border-[#26303d] bg-[#161b22] p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Clock className="h-4 w-4 text-emerald-400" />
-          <h2 className="text-sm font-semibold text-[#e6edf3]">
-            Commit Hours <span className="font-normal text-[#8b949e]">({timeZone})</span>
-          </h2>
-        </div>
-        <span className="font-mono text-[11px] text-[#8b949e]">
+    <section aria-labelledby="commit-hours-heading" className={UI_CARD}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-3">
+        <h2
+          id="commit-hours-heading"
+          className={`${UI_TEXT.body} font-semibold text-ink`}
+        >
+          Commit hours <span className="font-normal text-muted">({timeZone})</span>
+        </h2>
+        <span className={UI_TEXT.detail}>
           {totalCommits} {totalCommits === 1 ? 'commit' : 'commits'} / 60d
         </span>
       </div>
 
-      {hasEnoughCommits && peakHoursRange ? (
-        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-[#c9d1d9]">
-            Most commits fall in{' '}
-            <span className="font-mono font-medium text-emerald-300">
+      <div className="px-4 py-4">
+        {hasEnoughCommits && peakHoursRange ? (
+          <p className={UI_TEXT.detail}>
+            Usual window:{' '}
+            <span className="font-semibold text-momentum-text">
               {peakHoursRange}
-            </span>{' '}
-            local time.
+            </span>
           </p>
-          {topSingleHours.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {topSingleHours.map((b) => (
+        ) : (
+          <p className={UI_TEXT.detail}>
+            {totalCommits === 0
+              ? 'No commits recorded in the last 60 days.'
+              : `${totalCommits} of ${MIN_COMMITS_FOR_HOUR_PATTERN} commits — need ${
+                  MIN_COMMITS_FOR_HOUR_PATTERN - totalCommits
+                } more before naming a usual commit window.`}
+          </p>
+        )}
+
+        {/* Screen Time-inspired flat bar chart */}
+        <div className="mt-4">
+          <div className="flex h-24 items-end gap-1 border-b border-ink pb-1">
+            {buckets.map((bucket) => {
+              const heightPct =
+                bucket.count === 0
+                  ? 4
+                  : Math.max(16, Math.round((bucket.count / maxCount) * 100));
+              const isSelected = selectedHour === bucket.hour;
+
+              return (
                 <button
-                  key={b.hour}
+                  key={bucket.hour}
                   type="button"
-                  onClick={() => setSelectedHour(b.hour)}
-                  className="rounded-md border border-[#26303d] bg-[#0d1117] px-2 py-0.5 font-mono text-[10px] text-[#9da7b3] hover:border-emerald-500/40 hover:text-emerald-300"
+                  onClick={() =>
+                    setSelectedHour((prev) =>
+                      prev === bucket.hour ? null : bucket.hour
+                    )
+                  }
+                  aria-label={`${formatHourRange(bucket.hour)}: ${bucket.count} commits`}
+                  className={`flex h-full flex-1 flex-col items-center justify-end ${UI_CONTROL.focus}`}
                 >
-                  {b.label}: {b.count}
+                  <div
+                    style={{ height: `${heightPct}%` }}
+                    className={`w-full transition-opacity ${
+                      bucket.count === 0
+                        ? 'bg-line'
+                        : isSelected
+                          ? 'bg-ink'
+                          : 'bg-momentum hover:opacity-80'
+                    }`}
+                  />
                 </button>
-              ))}
-            </div>
-          )}
-        </div>
-      ) : (
-        <p className="mt-1.5 text-xs text-[#8b949e]">
-          {totalCommits === 0
-            ? 'No commits recorded in the last 60 days.'
-            : `${totalCommits}/${MIN_COMMITS_FOR_HOUR_PATTERN} commits — need ${
-                MIN_COMMITS_FOR_HOUR_PATTERN - totalCommits
-              } more before calling out usual commit hours.`}
-        </p>
-      )}
+              );
+            })}
+          </div>
 
-      <div className="mt-3.5 rounded-xl border border-[#222a35] bg-[#0d1117] px-2.5 pb-2 pt-3">
-        <div className="flex h-24 items-end gap-1">
-          {buckets.map((bucket) => {
-            const heightPct =
-              bucket.count === 0
-                ? 5
-                : Math.max(16, Math.round((bucket.count / maxCount) * 100));
-            const isPeak = bucket.count > 0 && bucket.count >= maxCount * 0.7;
-            const isSelected = selectedHour === bucket.hour;
-
-            return (
-              <button
-                key={bucket.hour}
-                type="button"
-                onClick={() =>
-                  setSelectedHour((prev) =>
-                    prev === bucket.hour ? null : bucket.hour
-                  )
-                }
-                aria-label={`${formatHourRange(bucket.hour)}: ${bucket.count} commits`}
-                className="group flex h-full flex-1 flex-col items-center justify-end focus-visible:outline-none"
-              >
-                <div
-                  style={{ height: `${heightPct}%` }}
-                  className={`w-full rounded-t-sm transition ${
-                    isSelected
-                      ? 'bg-amber-300 ring-1 ring-amber-200'
-                      : bucket.count === 0
-                        ? 'bg-[#1c2128] group-hover:bg-[#2a323e]'
-                        : isPeak
-                          ? 'bg-emerald-400 group-hover:bg-emerald-300'
-                          : 'bg-emerald-500/55 group-hover:bg-emerald-400/80'
-                  }`}
-                />
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-[#6e7681]">
-          <span>12a</span>
-          <span className="truncate px-2 text-[#9da7b3]">
-            {activeBucket
-              ? `${formatHourRange(activeBucket.hour)} · ${activeBucket.count} ${
-                  activeBucket.count === 1 ? 'commit' : 'commits'
-                }`
-              : 'Tap an hour bar to inspect count'}
-          </span>
-          <span>11p</span>
+          <div className={`mt-2 flex items-center justify-between ${UI_TEXT.detail}`}>
+            <span>12a</span>
+            <span className="truncate px-2 text-ink">
+              {activeBucket
+                ? `${formatHourRange(activeBucket.hour)} · ${activeBucket.count} ${
+                    activeBucket.count === 1 ? 'commit' : 'commits'
+                  }`
+                : 'Tap an hour bar for count'}
+            </span>
+            <span>11p</span>
+          </div>
         </div>
       </div>
     </section>

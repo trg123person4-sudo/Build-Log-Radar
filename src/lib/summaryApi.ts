@@ -50,7 +50,7 @@ export async function requestWeeklySummary(options: {
   if (!res.ok) {
     if (res.status === 404 || (!body.error && res.status >= 500)) {
       throw new SummaryApiError(
-        'The /api/weekly-summary serverless endpoint is unavailable here. Deploy to Vercel or run `vercel dev` with GEMINI_API_KEY configured.',
+        'Weekly AI summaries are only available on the deployed site or local server preview.',
         res.status
       );
     }

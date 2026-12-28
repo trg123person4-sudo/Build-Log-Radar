@@ -190,14 +190,14 @@ async function githubFetch<T>(
         })}.`
       : 'Please wait a bit before retrying.';
     const msg = token
-      ? `GitHub API rate limit reached. ${resetLabel}`
-      : `Unauthenticated GitHub limit (60/hr) reached. Reconnect GitHub for 5,000/hr or retry later. ${resetLabel}`;
+      ? `GitHub temporarily paused requests. ${resetLabel}`
+      : `GitHub hourly public limit reached. Reconnect GitHub or retry later. ${resetLabel}`;
     throw new GitHubRateLimitError(msg, rateLimit, Boolean(token));
   }
 
   if (res.status === 401) {
     throw new GitHubApiError(
-      'GitHub token expired or revoked. Click "Reconnect GitHub" to refresh.',
+      'GitHub session expired. Click "Reconnect GitHub" to refresh.',
       401
     );
   }
@@ -216,7 +216,7 @@ async function githubFetch<T>(
       // ignore non-json error body
     }
     throw new GitHubApiError(
-      `GitHub API returned ${res.status}${detail}`,
+      `GitHub sync failed (${res.status})${detail}`,
       res.status
     );
   }

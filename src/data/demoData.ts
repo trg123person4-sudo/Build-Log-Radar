@@ -112,7 +112,7 @@ export function createDemoDataset(nowMs: number = Date.now()): DemoDataset {
       isFork: false,
       pushedAtMs: pulseCommits[0],
       lastCommitAtMs: pulseCommits[0],
-      lastCommitMessage: 'refactor token cache before Windows PTY fix',
+      lastCommitMessage: 'refactor session cache before Windows PTY fix',
       commitEpochsMs: pulseCommits,
     },
     {
