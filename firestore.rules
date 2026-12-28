@@ -1,0 +1,400 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following Firestore data structures
+// for Build-Log Radar:
+//
+// 1. Collection: users/{uid}
+//    Document ID: Firebase Auth UID ({uid})
+//    Fields:
+//      - uid: string (required, immutable, must equal request.auth.uid)
+//      - githubUsername: string (required, 0..64 chars)
+//      - displayName: string (required, 0..120 chars)
+//      - avatarUrl: string (required, 0..500 chars; empty string or http(s) URL)
+//      - stallThresholdDays: int (required, 2..14)
+//      - includeForks: bool (required)
+//      - lastSyncedAt: timestamp | null (required)
+//      - createdAt: timestamp (required, immutable, must equal request.time on create)
+//      - updatedAt: timestamp (required, must equal request.time on create and update)
+//
+// 2. Collection: users/{uid}/repos/{repoId}
+//    Document ID: GitHub repository ID string ({repoId}, 1..100 chars)
+//    Fields:
+//      - uid: string (required, immutable, must equal request.auth.uid)
+//      - repoId: string (required, immutable, must equal {repoId}, 1..100 chars)
+//      - name: string (required, 1..120 chars)
+//      - fullName: string (required, 1..200 chars)
+//      - htmlUrl: string (required, 1..500 chars, valid http(s) URL)
+//      - description: string (required, 0..500 chars)
+//      - language: string | null (required, if non-null 0..60 chars)
+//      - isFork: bool (required)
+//      - pushedAt: timestamp (required)
+//      - lastCommitAt: timestamp | null (required)
+//      - lastCommitMessage: string | null (required, if non-null 0..200 chars)
+//      - commitEpochsMs: list<number> (required, max 200 items, non-negative epoch ms)
+//      - syncedAt: timestamp (required, must equal request.time on create and update)
+//
+// 3. Collection: users/{uid}/logs/{logId}
+//    Document ID: stall_{repoId}_{gapStartDay} or quick_{epochMs}_{rand}
+//    Fields:
+//      - uid: string (required, immutable, must equal request.auth.uid)
+//      - kind: string (required, enum: 'stall' | 'blocker' | 'win')
+//      - repoId: string | null (required, if non-null 1..100 chars; non-null for 'stall')
+//      - repoName: string | null (required, if non-null 0..120 chars)
+//      - reason: string | null (required, if non-null enum: 'bug' | 'bored' | 'unclear_next_step' | 'waiting' | 'no_time' | 'done'; required for 'stall', null for 'win')
+//      - note: string (required, 0..280 chars; >= 1 char for 'win')
+//      - gapStartDay: string | null (required, YYYY-MM-DD for 'stall', null for 'blocker'/'win')
+//      - gapEndDay: string | null (required, YYYY-MM-DD or null for 'stall', null for 'blocker'/'win')
+//      - gapDays: int | null (required, 1..3650 for 'stall', null for 'blocker'/'win')
+//      - createdAt: timestamp (required, immutable; client Timestamp.fromMillis on create)
+//      - updatedAt: timestamp (required, must equal request.time on create and update)
+//
+// 4. Collection: users/{uid}/summaries/{weekKey}
+//    Document ID: ISO week key matching ^\d{4}-W\d{2}$ (e.g. '2026-W52')
+//    Fields:
+//      - uid: string (required, immutable, must equal request.auth.uid)
+//      - weekKey: string (required, immutable, must equal {weekKey} and match ^\d{4}-W\d{2}$)
+//      - sentences: list<string> (required, exact length 3, each string 1..400 chars)
+//      - logCountUsed: int (required, >= 0)
+//      - repoCountUsed: int (required, >= 0)
+//      - model: string (required, 1..80 chars)
+//      - generatedAt: timestamp (required, must equal request.time on create and update)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns this user-scoped path
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify UID hasn't been tampered with on create
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure uid field is not modified on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate required fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that immutable fields haven't changed on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate URL format (must start with https:// or http:// and contain no whitespace)
+    function isValidUrl(url) {
+      return url is string &&
+        (url.matches("^https://[^\\s]+$") || url.matches("^http://[^\\s]+$"));
+    }
+
+    // Validate local day key string format (YYYY-MM-DD)
+    function isValidDayKey(dayKey) {
+      return dayKey is string &&
+        dayKey.size() == 10 &&
+        dayKey.matches("^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$");
+    }
+
+    // Validate ISO week key string format (YYYY-Www)
+    function isValidWeekKey(weekKey) {
+      return weekKey is string &&
+        weekKey.size() == 8 &&
+        weekKey.matches("^\\d{4}-W\\d{2}$");
+    }
+
+    // Validate weekly summary sentences (exact 3 non-empty strings, each <= 400 chars)
+    function isValidSummarySentences(sentences) {
+      return sentences is list &&
+        sentences.size() == 3 &&
+        sentences[0] is string &&
+        sentences[0].size() >= 1 &&
+        sentences[0].size() <= 400 &&
+        sentences[1] is string &&
+        sentences[1].size() >= 1 &&
+        sentences[1].size() <= 400 &&
+        sentences[2] is string &&
+        sentences[2].size() >= 1 &&
+        sentences[2].size() <= 400;
+    }
+
+    // Validate log kind enum
+    function isValidLogKind(kind) {
+      return kind is string && kind in ['stall', 'blocker', 'win'];
+    }
+
+    // Validate stall/blocker reason enum
+    function isValidReason(reason) {
+      return reason is string &&
+        reason in ['bug', 'bored', 'unclear_next_step', 'waiting', 'no_time', 'done'];
+    }
+
+    // Validate commit epoch ms list size (<= 200) and boundary element types/ranges
+    // Note: Firestore CEL cannot iterate arbitrary list elements; mapRepoDoc also filters on read.
+    function isValidCommitEpochsList(epochs) {
+      return epochs is list &&
+        epochs.size() <= 200 &&
+        (epochs.size() == 0 ||
+          (epochs[0] is number &&
+           epochs[0] >= 0 &&
+           epochs[0] <= 100000000000000 &&
+           epochs[epochs.size() - 1] is number &&
+           epochs[epochs.size() - 1] >= 0 &&
+           epochs[epochs.size() - 1] <= 100000000000000));
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUserProfile(data, uid) {
+      let fields = [
+        'uid',
+        'githubUsername',
+        'displayName',
+        'avatarUrl',
+        'stallThresholdDays',
+        'includeForks',
+        'lastSyncedAt',
+        'createdAt',
+        'updatedAt'
+      ];
+      return hasOnlyAllowedFields(fields) &&
+        hasRequiredFields(fields) &&
+        data.uid is string &&
+        data.uid == uid &&
+        data.githubUsername is string &&
+        data.githubUsername.size() <= 64 &&
+        data.displayName is string &&
+        data.displayName.size() <= 120 &&
+        data.avatarUrl is string &&
+        data.avatarUrl.size() <= 500 &&
+        (data.avatarUrl == '' || isValidUrl(data.avatarUrl)) &&
+        data.stallThresholdDays is int &&
+        data.stallThresholdDays >= 2 &&
+        data.stallThresholdDays <= 14 &&
+        data.includeForks is bool &&
+        (data.lastSyncedAt == null || data.lastSyncedAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidRepo(data, uid, repoId) {
+      let fields = [
+        'uid',
+        'repoId',
+        'name',
+        'fullName',
+        'htmlUrl',
+        'description',
+        'language',
+        'isFork',
+        'pushedAt',
+        'lastCommitAt',
+        'lastCommitMessage',
+        'commitEpochsMs',
+        'syncedAt'
+      ];
+      return hasOnlyAllowedFields(fields) &&
+        hasRequiredFields(fields) &&
+        data.uid is string &&
+        data.uid == uid &&
+        data.repoId is string &&
+        data.repoId == repoId &&
+        data.repoId.size() >= 1 &&
+        data.repoId.size() <= 100 &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 120 &&
+        data.fullName is string &&
+        data.fullName.size() >= 1 &&
+        data.fullName.size() <= 200 &&
+        data.htmlUrl is string &&
+        data.htmlUrl.size() <= 500 &&
+        isValidUrl(data.htmlUrl) &&
+        data.description is string &&
+        data.description.size() <= 500 &&
+        (data.language == null || (data.language is string && data.language.size() <= 60)) &&
+        data.isFork is bool &&
+        data.pushedAt is timestamp &&
+        (data.lastCommitAt == null || data.lastCommitAt is timestamp) &&
+        (data.lastCommitMessage == null || (data.lastCommitMessage is string && data.lastCommitMessage.size() <= 200)) &&
+        isValidCommitEpochsList(data.commitEpochsMs) &&
+        data.syncedAt is timestamp &&
+        data.syncedAt == request.time;
+    }
+
+    function isConsistentLogShape(data) {
+      return (data.kind == 'stall' &&
+              data.repoId != null &&
+              data.reason != null &&
+              data.gapStartDay != null &&
+              data.gapDays != null) ||
+             (data.kind == 'blocker' &&
+              data.gapStartDay == null &&
+              data.gapEndDay == null &&
+              data.gapDays == null &&
+              (data.reason != null || data.note.size() > 0)) ||
+             (data.kind == 'win' &&
+              data.reason == null &&
+              data.gapStartDay == null &&
+              data.gapEndDay == null &&
+              data.gapDays == null &&
+              data.note.size() > 0);
+    }
+
+    function isValidLog(data, uid) {
+      let fields = [
+        'uid',
+        'kind',
+        'repoId',
+        'repoName',
+        'reason',
+        'note',
+        'gapStartDay',
+        'gapEndDay',
+        'gapDays',
+        'createdAt',
+        'updatedAt'
+      ];
+      return hasOnlyAllowedFields(fields) &&
+        hasRequiredFields(fields) &&
+        data.uid is string &&
+        data.uid == uid &&
+        isValidLogKind(data.kind) &&
+        (data.repoId == null || (data.repoId is string && data.repoId.size() >= 1 && data.repoId.size() <= 100)) &&
+        (data.repoName == null || (data.repoName is string && data.repoName.size() <= 120)) &&
+        (data.reason == null || isValidReason(data.reason)) &&
+        data.note is string &&
+        data.note.size() <= 280 &&
+        (data.gapStartDay == null || isValidDayKey(data.gapStartDay)) &&
+        (data.gapEndDay == null || isValidDayKey(data.gapEndDay)) &&
+        (data.gapDays == null || (data.gapDays is int && data.gapDays >= 1 && data.gapDays <= 3650)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time &&
+        isConsistentLogShape(data);
+    }
+
+    function isValidSummary(data, uid, weekKey) {
+      let fields = [
+        'uid',
+        'weekKey',
+        'sentences',
+        'logCountUsed',
+        'repoCountUsed',
+        'model',
+        'generatedAt'
+      ];
+      return hasOnlyAllowedFields(fields) &&
+        hasRequiredFields(fields) &&
+        data.uid is string &&
+        data.uid == uid &&
+        isValidWeekKey(data.weekKey) &&
+        data.weekKey == weekKey &&
+        isValidSummarySentences(data.sentences) &&
+        data.logCountUsed is int &&
+        data.logCountUsed >= 0 &&
+        data.repoCountUsed is int &&
+        data.repoCountUsed >= 0 &&
+        data.model is string &&
+        data.model.size() >= 1 &&
+        data.model.size() <= 80 &&
+        data.generatedAt is timestamp &&
+        data.generatedAt == request.time;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // User profile & preferences (private per user)
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) &&
+        uidUnchanged() &&
+        isValidUserProfile(request.resource.data, uid) &&
+        request.resource.data.createdAt == request.time;
+      allow update: if isOwner(uid) &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        isValidUserProfile(request.resource.data, uid);
+      allow delete: if isOwner(uid);
+
+      // Synced GitHub repository activity cache (private per user)
+      match /repos/{repoId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+          uidUnchanged() &&
+          isValidRepo(request.resource.data, uid, repoId);
+        allow update: if isOwner(uid) &&
+          uidNotModified() &&
+          areImmutableFieldsUnchanged(['uid', 'repoId']) &&
+          request.resource.data.repoId == resource.data.repoId &&
+          isValidRepo(request.resource.data, uid, repoId);
+        allow delete: if isOwner(uid);
+      }
+
+      // Stall check-ins, quick blockers, and wins (private per user)
+      match /logs/{logId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+          uidUnchanged() &&
+          isValidLog(request.resource.data, uid);
+        allow update: if isOwner(uid) &&
+          uidNotModified() &&
+          areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+          request.resource.data.createdAt == resource.data.createdAt &&
+          isValidLog(request.resource.data, uid);
+        allow delete: if isOwner(uid);
+      }
+
+      // Weekly AI summaries (private per user)
+      match /summaries/{weekKey} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+          uidUnchanged() &&
+          isValidSummary(request.resource.data, uid, weekKey);
+        allow update: if isOwner(uid) &&
+          uidNotModified() &&
+          areImmutableFieldsUnchanged(['uid', 'weekKey']) &&
+          request.resource.data.weekKey == resource.data.weekKey &&
+          isValidSummary(request.resource.data, uid, weekKey);
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // Default deny for all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
